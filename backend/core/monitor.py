@@ -2,7 +2,14 @@ import os
 import re
 import shutil
 import time
-import resource
+try:
+    import resource
+except ImportError:
+    resource = None
+try:
+    import psutil
+except ImportError:
+    psutil = None
 from typing import Dict, List, Any, Optional
 from pydantic import BaseModel, Field
 
@@ -28,13 +35,19 @@ class PerformanceMonitor:
         self._failed_requests: int = 0
 
     def get_current_memory_mb(self) -> float:
-        """Returns peak RSS memory in MB for the current Python process on macOS."""
-        # On macOS ru_maxrss is in bytes
-        try:
-            rusage = resource.getrusage(resource.RUSAGE_SELF)
-            return round(rusage.ru_maxrss / (1024 * 1024), 2)
-        except Exception:
-            return 0.0
+        """Returns peak RSS memory in MB for the current Python process."""
+        if resource:
+            try:
+                rusage = resource.getrusage(resource.RUSAGE_SELF)
+                return round(rusage.ru_maxrss / (1024 * 1024), 2)
+            except Exception:
+                pass
+        if psutil:
+            try:
+                return round(psutil.Process().memory_info().rss / (1024 * 1024), 2)
+            except Exception:
+                pass
+        return 0.0
 
     def get_memory_rss_mb(self) -> float:
         return self.get_current_memory_mb()
