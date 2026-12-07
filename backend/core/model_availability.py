@@ -89,6 +89,10 @@ class ModelAvailability:
             "free/deepseek-v4.1-flash",
             "free/deepseek-v4-flash-0731",
             "free/deepseek-v4-pro-0813",
+            "free/muse-spark-1.3",
+            "free/gemini-4-hydrogen",
+            "free/gemini-3.8-flash",
+            "free/qwen-3.8-max",
         ]
         for apx_id in apinex_models:
             if settings.get_apinex_key(apx_id):

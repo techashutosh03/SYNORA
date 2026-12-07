@@ -1,15 +1,21 @@
 import React, { useState } from "react";
-import { Plus, MessageSquare, Search, Cpu } from "lucide-react";
+import { Plus, MessageSquare, Search, Cpu, Pencil, Trash2, Check, X } from "lucide-react";
 
 export default function Sidebar({
   conversations = [],
   currentSessionId,
   onSelectSession,
   onNewChat,
+  onRenameSession,
+  onDeleteSession,
+  onClearHistory,
   isOpen,
   latestMetrics,
 }) {
   const [searchTerm, setSearchTerm] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const convList = Array.isArray(conversations) ? conversations : [];
 
@@ -54,6 +60,45 @@ export default function Sidebar({
         </div>
       </div>
 
+      {/* Section Header & Clear All */}
+      {convList.length > 0 && (
+        <div className="shrink-0 px-3 pt-2 pb-1 flex items-center justify-between text-[11px] text-[#857969]">
+          <span className="font-medium tracking-wide">Chat History</span>
+          {onClearHistory &&
+            (confirmClear ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClear(false);
+                    onClearHistory();
+                  }}
+                  className="text-rose-400 hover:text-rose-300 font-medium"
+                >
+                  Confirm
+                </button>
+                <span>/</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="hover:text-[#F4EDE4]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="hover:text-rose-400 transition-colors"
+                title="Clear all chat history"
+              >
+                Clear all
+              </button>
+            ))}
+        </div>
+      )}
+
       {/* Conversation List */}
       <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-1">
         {filtered.length === 0 ? (
@@ -64,6 +109,7 @@ export default function Sidebar({
           filtered.map((conv) => {
             if (!conv) return null;
             const isSelected = conv.session_id === currentSessionId;
+            const isEditing = editingId === conv.session_id;
             const previewText =
               conv.title || conv.preview || conv.user_prompt || "Untitled Conversation";
             let dateStr = "Recent";
@@ -79,11 +125,65 @@ export default function Sidebar({
               }
             }
 
+            if (isEditing) {
+              return (
+                <div
+                  key={conv.session_id}
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#1C1610] border border-[#D4963A]/45 flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={draftTitle}
+                    autoFocus
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && draftTitle.trim()) {
+                        onRenameSession?.(conv.session_id, draftTitle.trim());
+                        setEditingId(null);
+                      } else if (e.key === "Escape") {
+                        setEditingId(null);
+                      }
+                    }}
+                    className="flex-1 min-w-0 bg-[#0C0907] border border-white/10 rounded px-2 py-1 text-xs text-[#F4EDE4] focus:outline-none focus:border-[#D4963A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (draftTitle.trim()) {
+                        onRenameSession?.(conv.session_id, draftTitle.trim());
+                      }
+                      setEditingId(null);
+                    }}
+                    className="p-1 text-[#D4963A] hover:text-[#F3C87B]"
+                    title="Save title"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="p-1 text-[#857969] hover:text-[#F4EDE4]"
+                    title="Cancel"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            }
+
             return (
-              <button
+              <div
                 key={conv.session_id}
                 onClick={() => onSelectSession(conv.session_id)}
-                className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors group flex items-start gap-2.5 ${
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectSession(conv.session_id);
+                  }
+                }}
+                className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors group flex items-start gap-2.5 cursor-pointer ${
                   isSelected
                     ? "bg-[#1C1610] text-[#F4EDE4] border border-[#D4963A]/35"
                     : "text-[#BFB3A2] hover:text-[#F4EDE4] hover:bg-[#14100C] border border-transparent"
@@ -107,7 +207,37 @@ export default function Sidebar({
                     )}
                   </div>
                 </div>
-              </button>
+
+                <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {onRenameSession && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingId(conv.session_id);
+                        setDraftTitle(previewText);
+                      }}
+                      className="p-1 rounded hover:bg-white/10 text-[#857969] hover:text-[#F4EDE4]"
+                      title="Rename conversation"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  )}
+                  {onDeleteSession && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteSession(conv.session_id);
+                      }}
+                      className="p-1 rounded hover:bg-rose-500/15 text-[#857969] hover:text-rose-400"
+                      title="Delete conversation"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
             );
           })
         )}

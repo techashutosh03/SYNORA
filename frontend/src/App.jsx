@@ -4,6 +4,7 @@ import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
 import ClawStudio from "./components/ClawStudio";
 import CliWorkspace from "./components/CliWorkspace";
+import SellbirdPanel from "./components/SellbirdPanel";
 import ModelActivityDrawer from "./components/ModelActivityDrawer";
 import SettingsModal from "./components/SettingsModal";
 import AuthModal from "./components/AuthModal";
@@ -15,6 +16,9 @@ import {
   updateSettings,
   fetchConversations,
   fetchConversationTurns,
+  renameConversation,
+  deleteConversation,
+  clearAllConversations,
   fetchMetrics,
   sendChatMessage,
   streamChatMessage,
@@ -38,7 +42,9 @@ export default function App() {
   const [conversations, setConversations] = useState([]);
 
   const [currentSessionId, setCurrentSessionId] = useState(
-    () => "synora-" + Math.random().toString(36).substring(2, 9)
+    () =>
+      localStorage.getItem("synora_current_session_id") ||
+      "synora-" + Math.random().toString(36).substring(2, 9)
   );
   const [messages, setMessages] = useState([]);
 
@@ -134,14 +140,28 @@ export default function App() {
       if (hData) setHealth(hData);
       if (sData) setSettings(sData);
       if (mData) setMetrics(mData);
-      if (cData?.conversations) setConversations(cData.conversations);
+      if (cData?.conversations) {
+        setConversations(cData.conversations);
+        const savedId = localStorage.getItem("synora_current_session_id");
+        if (savedId && cData.conversations.some((c) => c.session_id === savedId)) {
+          handleSelectSession(savedId);
+        }
+      }
     } catch (err) {
       console.warn("Error refreshing system data:", err);
     }
   };
 
+  // Persist active session ID
+  useEffect(() => {
+    if (currentSessionId) {
+      localStorage.setItem("synora_current_session_id", currentSessionId);
+    }
+  }, [currentSessionId]);
+
   // Switch session
   const handleSelectSession = async (sessionId) => {
+    setCurrentView("chat");
     setCurrentSessionId(sessionId);
     setStreamingText("");
     setStreamingStage(null);
@@ -175,6 +195,7 @@ export default function App() {
 
   // Start new chat
   const handleNewChat = () => {
+    setCurrentView("chat");
     const newId = "synora-" + Math.random().toString(36).substring(2, 9);
     setCurrentSessionId(newId);
     setMessages([]);
@@ -183,6 +204,44 @@ export default function App() {
     setLatestTurn(null);
     setActivePipeline(null);
     setIsGenerating(false);
+  };
+
+  // Rename a conversation
+  const handleRenameSession = async (sessionId, newTitle) => {
+    try {
+      await renameConversation(sessionId, newTitle);
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.session_id === sessionId ? { ...c, title: newTitle, preview: newTitle } : c
+        )
+      );
+    } catch (err) {
+      console.error("Failed renaming conversation:", err);
+    }
+  };
+
+  // Delete a conversation
+  const handleDeleteSession = async (sessionId) => {
+    try {
+      await deleteConversation(sessionId);
+      setConversations((prev) => prev.filter((c) => c.session_id !== sessionId));
+      if (sessionId === currentSessionId) {
+        handleNewChat();
+      }
+    } catch (err) {
+      console.error("Failed deleting conversation:", err);
+    }
+  };
+
+  // Clear all conversation history
+  const handleClearHistory = async () => {
+    try {
+      await clearAllConversations();
+      setConversations([]);
+      handleNewChat();
+    } catch (err) {
+      console.error("Failed clearing chat history:", err);
+    }
   };
 
   // Quick toggle for simulation mode
@@ -547,6 +606,9 @@ export default function App() {
           currentSessionId={currentSessionId}
           onSelectSession={handleSelectSession}
           onNewChat={handleNewChat}
+          onRenameSession={handleRenameSession}
+          onDeleteSession={handleDeleteSession}
+          onClearHistory={handleClearHistory}
           latestMetrics={metrics}
           health={health}
         />
@@ -574,6 +636,8 @@ export default function App() {
             <ClawStudio health={health} settings={settings} />
           ) : currentView === "cli" ? (
             <CliWorkspace />
+          ) : currentView === "sellbird" ? (
+            <SellbirdPanel onNotify={notify} />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <ChatArea

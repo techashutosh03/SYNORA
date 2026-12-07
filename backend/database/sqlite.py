@@ -270,6 +270,28 @@ def update_session_title(session_id: str, title: str) -> bool:
     conn.close()
     return True
 
+def delete_session_history(session_id: str) -> int:
+    """Deletes all turns and session metadata for a single conversation session."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM chat_history WHERE session_id = ?", (session_id,))
+    deleted = cursor.rowcount or 0
+    cursor.execute("DELETE FROM conversation_sessions WHERE session_id = ?", (session_id,))
+    conn.commit()
+    conn.close()
+    return deleted
+
+def clear_all_sessions() -> int:
+    """Deletes all conversation history and session metadata."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM chat_history")
+    deleted = cursor.rowcount or 0
+    cursor.execute("DELETE FROM conversation_sessions")
+    conn.commit()
+    conn.close()
+    return deleted
+
 def save_chat_record(
     user_prompt: str,
     final_response: str,

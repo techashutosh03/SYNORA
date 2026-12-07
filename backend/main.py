@@ -4,7 +4,7 @@ import json
 import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Query, Request, Header
+from fastapi import FastAPI, HTTPException, Query, Request, Header, UploadFile, File, Form
 from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -25,7 +25,9 @@ from backend.database.sqlite import (
     get_session_history, 
     get_all_sessions,
     update_session_title,
-    detect_conversation_title
+    detect_conversation_title,
+    delete_session_history,
+    clear_all_sessions,
 )
 from backend.agent import (
     tool_manager,
@@ -1217,6 +1219,22 @@ def rename_conversation(session_id: str, req: UpdateConversationTitleRequest):
     update_session_title(session_id, cleaned_title)
     return {"success": True, "session_id": session_id, "title": cleaned_title}
 
+@app.delete("/api/conversations/{session_id}")
+def delete_conversation(session_id: str):
+    """
+    Deletes a single conversation session and all its turns.
+    """
+    deleted = delete_session_history(session_id)
+    return {"success": True, "session_id": session_id, "deleted_turns": deleted}
+
+@app.delete("/api/conversations")
+def clear_conversations():
+    """
+    Clears all conversation history from the database.
+    """
+    deleted = clear_all_sessions()
+    return {"success": True, "deleted_turns": deleted}
+
 @app.get("/api/history")
 def get_history(limit: int = Query(default=20, ge=1, le=100)):
     """
@@ -1510,7 +1528,7 @@ async def cli_list_workspaces():
 @app.post("/api/cli/workspaces/select")
 async def cli_select_workspace(req: WorkspaceSelectRequest):
     """Selects an existing isolated GitHub workspace safely."""
-    from backend.core.github_workspace import resolve_safe_workspace, list_top_files
+    from backend.core.github_workspace import resolve_safe_workspace, list_workspace_files
     try:
         target = resolve_safe_workspace(req.workspace_name)
     except ValueError as exc:
@@ -1526,8 +1544,64 @@ async def cli_select_workspace(req: WorkspaceSelectRequest):
         "workspace_name": req.workspace_name,
         "workspace_path": str(target),
         "permission_mode": permission_enforcer.mode,
-        "files": list_top_files(target),
+        "files": list_workspace_files(target),
     }
+
+
+@app.post("/api/cli/workspaces/upload")
+async def cli_upload_workspace(
+    folder_name: str = Form(...),
+    paths: List[str] = Form(...),
+    files: List[UploadFile] = File(...),
+):
+    """Uploads a local project folder into an isolated CLI workspace."""
+    from backend.core.github_workspace import save_uploaded_workspace
+
+    if len(paths) != len(files):
+        raise HTTPException(status_code=400, detail="Mismatch between uploaded files and paths.")
+
+    payload: List[tuple[str, bytes]] = []
+    for rel_path, upload in zip(paths, files):
+        raw = await upload.read()
+        payload.append((rel_path, raw))
+
+    result = save_uploaded_workspace(folder_name, payload)
+    ws_path = result["workspace_path"]
+    tool_manager.set_workspace_root(ws_path)
+    context_loader.set_workspace_root(ws_path)
+    slash_command_registry.set_workspace_root(ws_path)
+    permission_enforcer.set_mode("ask")
+    result["permission_mode"] = permission_enforcer.mode
+    return result
+
+
+class WorkspaceFileWriteRequest(BaseModel):
+    path: str
+    content: str
+
+
+@app.get("/api/cli/workspaces/{workspace_name}/file")
+async def cli_read_workspace_file(workspace_name: str, path: str = Query(...)):
+    """Reads a file inside an isolated CLI workspace."""
+    from backend.core.github_workspace import read_workspace_file
+    try:
+        content = read_workspace_file(workspace_name, path)
+        return {"success": True, "path": path, "content": content}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.put("/api/cli/workspaces/{workspace_name}/file")
+async def cli_write_workspace_file(workspace_name: str, req: WorkspaceFileWriteRequest):
+    """Saves edits to a file inside an isolated CLI workspace."""
+    from backend.core.github_workspace import write_workspace_file
+    try:
+        written_bytes = write_workspace_file(workspace_name, req.path, req.content)
+        return {"success": True, "path": req.path, "bytes": written_bytes}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # -------------------------------------------------------------
@@ -1716,3 +1790,48 @@ async def system_backup():
     from backend.database.sqlite import backup_database
     path = await asyncio.to_thread(backup_database)
     return {"success": True, "backup_path": path}
+
+
+# -------------------------------------------------------------
+# Sellbird Sidecar & Fast OmniRoute Outreach Drafter
+# -------------------------------------------------------------
+
+class SellbirdDraftRequest(BaseModel):
+    company: str = Field(..., min_length=1, max_length=200)
+    offer: str = Field(..., min_length=1, max_length=500)
+    model: str = Field(default="ddgw/claude-haiku-4-5")
+
+
+@app.get("/api/sellbird/status")
+async def sellbird_status():
+    from backend.core.sellbird_manager import sellbird_manager
+    return sellbird_manager.status()
+
+
+@app.post("/api/sellbird/start")
+async def sellbird_start():
+    from backend.core.sellbird_manager import sellbird_manager
+    return await asyncio.to_thread(sellbird_manager.start)
+
+
+@app.post("/api/sellbird/stop")
+async def sellbird_stop():
+    from backend.core.sellbird_manager import sellbird_manager
+    return await asyncio.to_thread(sellbird_manager.stop)
+
+
+@app.post("/api/sellbird/draft")
+async def sellbird_draft(req: SellbirdDraftRequest):
+    from backend.core.omniroute_client import omniroute_client
+    prompt = (
+        f"Write a short, personalized, human-sounding cold outreach email to '{req.company}' "
+        f"offering: {req.offer}. Include a clear subject line, concise 3-4 sentence body, "
+        f"and a low-friction call to action. No buzzwords."
+    )
+    res = await omniroute_client.chat_completion(
+        model=req.model,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    if res.get("success"):
+        return {"success": True, "draft": res.get("content", ""), "model": res.get("model")}
+    return {"success": False, "error": res.get("error", "Drafting failed")}

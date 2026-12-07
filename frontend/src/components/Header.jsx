@@ -6,6 +6,7 @@ import {
   Terminal,
   TerminalSquare,
   MessageSquare,
+  Send,
   User,
   LogOut,
 } from "lucide-react";
@@ -83,6 +84,18 @@ export default function Header({
         >
           <TerminalSquare className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">CLI</span>
+        </button>
+        <button
+          onClick={() => setCurrentView?.("sellbird")}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+            currentView === "sellbird"
+              ? "bg-[#D4963A] text-[#070605] font-semibold"
+              : "text-[#BFB3A2] hover:text-[#F4EDE4]"
+          }`}
+          title="Sellbird Outreach Sidecar"
+        >
+          <Send className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Sellbird</span>
         </button>
       </div>
 

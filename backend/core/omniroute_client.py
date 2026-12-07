@@ -55,6 +55,14 @@ MODEL_ALIAS_MAP: Dict[str, str] = {
     "DeepSeek V4 Flash": "free/deepseek-v4-flash-0731",
     "deepseek-v4-pro": "free/deepseek-v4-pro-0813",
     "DeepSeek V4 Pro": "free/deepseek-v4-pro-0813",
+    "muse-spark-1.3": "free/muse-spark-1.3",
+    "Muse Spark 1.3": "free/muse-spark-1.3",
+    "gemini-4-hydrogen": "free/gemini-4-hydrogen",
+    "Gemini 4 Hydrogen": "free/gemini-4-hydrogen",
+    "gemini-3.8-flash": "free/gemini-3.8-flash",
+    "Gemini 3.8 Flash": "free/gemini-3.8-flash",
+    "qwen-3.8-max": "free/qwen-3.8-max",
+    "Qwen 3.8 MAX": "free/qwen-3.8-max",
 
     # Local Ollama model redirects when routing through OmniRoute
     "qwen2.5-coder:7b": "ddgw/gpt-5.4-mini",

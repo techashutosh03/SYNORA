@@ -460,10 +460,22 @@ export default function ClawStudio({ health, settings }) {
                   Gemma 4 31B
                 </option>
               </optgroup>
-              <optgroup
-                label="Apinex Cloud (Needs $7 Top-Up)"
-                className="bg-[#14100C] text-[#D4963A] font-semibold"
-              >
+              <optgroup label="Apinex Cloud" className="bg-[#14100C] text-[#D4963A] font-semibold">
+                <option value="free/muse-spark-1.3" className="bg-[#14100C] text-[#F4EDE4]">
+                  Muse Spark 1.3
+                </option>
+                <option value="free/gemini-4-hydrogen" className="bg-[#14100C] text-[#F4EDE4]">
+                  Gemini 4 Hydrogen
+                </option>
+                <option value="free/gemini-3.8-flash" className="bg-[#14100C] text-[#F4EDE4]">
+                  Gemini 3.8 Flash
+                </option>
+                <option value="free/qwen-3.8-max" className="bg-[#14100C] text-[#F4EDE4]">
+                  Qwen 3.8 MAX
+                </option>
+                <option value="free/deepseek-v4-pro-0813" className="bg-[#14100C] text-[#F4EDE4]">
+                  DeepSeek V4 Pro
+                </option>
                 <option value="free/glm-5.3" className="bg-[#14100C] text-[#F4EDE4]">
                   GLM 5.3
                 </option>
@@ -475,9 +487,6 @@ export default function ClawStudio({ health, settings }) {
                 </option>
                 <option value="free/deepseek-v4-flash-0731" className="bg-[#14100C] text-[#F4EDE4]">
                   DeepSeek V4 Flash
-                </option>
-                <option value="free/deepseek-v4-pro-0813" className="bg-[#14100C] text-[#F4EDE4]">
-                  DeepSeek V4 Pro
                 </option>
               </optgroup>
               <optgroup label="Local Ollama" className="bg-[#14100C] text-[#90CFA3] font-semibold">

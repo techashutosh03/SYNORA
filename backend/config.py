@@ -29,6 +29,10 @@ class Settings(BaseModel):
     APINEX_KEY_DEEPSEEK_V4_1_FLASH: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_1_FLASH", "")
     APINEX_KEY_DEEPSEEK_V4_FLASH: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_FLASH", "")
     APINEX_KEY_DEEPSEEK_V4_PRO: str = os.getenv("APINEX_KEY_DEEPSEEK_V4_PRO", "")
+    APINEX_KEY_MUSE_SPARK_1_3: str = os.getenv("APINEX_KEY_MUSE_SPARK_1_3", "")
+    APINEX_KEY_GEMINI_4_HYDROGEN: str = os.getenv("APINEX_KEY_GEMINI_4_HYDROGEN", "")
+    APINEX_KEY_GEMINI_3_8_FLASH: str = os.getenv("APINEX_KEY_GEMINI_3_8_FLASH", "")
+    APINEX_KEY_QWEN_3_8_MAX: str = os.getenv("APINEX_KEY_QWEN_3_8_MAX", "")
 
     def get_apinex_key(self, model_id: str) -> str:
         """Returns the model-specific Apinex API key if configured."""
@@ -43,6 +47,14 @@ class Settings(BaseModel):
             "deepseek-v4-flash": self.APINEX_KEY_DEEPSEEK_V4_FLASH or self.APINEX_API_KEY,
             "free/deepseek-v4-pro-0813": self.APINEX_KEY_DEEPSEEK_V4_PRO or self.APINEX_API_KEY,
             "deepseek-v4-pro": self.APINEX_KEY_DEEPSEEK_V4_PRO or self.APINEX_API_KEY,
+            "free/muse-spark-1.3": self.APINEX_KEY_MUSE_SPARK_1_3 or self.APINEX_API_KEY,
+            "muse-spark-1.3": self.APINEX_KEY_MUSE_SPARK_1_3 or self.APINEX_API_KEY,
+            "free/gemini-4-hydrogen": self.APINEX_KEY_GEMINI_4_HYDROGEN or self.APINEX_API_KEY,
+            "gemini-4-hydrogen": self.APINEX_KEY_GEMINI_4_HYDROGEN or self.APINEX_API_KEY,
+            "free/gemini-3.8-flash": self.APINEX_KEY_GEMINI_3_8_FLASH or self.APINEX_API_KEY,
+            "gemini-3.8-flash": self.APINEX_KEY_GEMINI_3_8_FLASH or self.APINEX_API_KEY,
+            "free/qwen-3.8-max": self.APINEX_KEY_QWEN_3_8_MAX or self.APINEX_API_KEY,
+            "qwen-3.8-max": self.APINEX_KEY_QWEN_3_8_MAX or self.APINEX_API_KEY,
         }
         return mapping.get(model_id, "")
 

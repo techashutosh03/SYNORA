@@ -130,3 +130,81 @@ def list_cloned_workspaces() -> List[Dict[str, Any]]:
                 "files": list_top_files(entry, limit=15),
             })
     return workspaces
+
+
+_IGNORED_DIRS = {".git", "node_modules", ".venv", "__pycache__", "dist", ".next"}
+
+
+def list_workspace_files(target_dir: Path, limit: int = 150) -> List[str]:
+    """Lists relative file paths inside a workspace, skipping heavy/hidden build dirs."""
+    if not target_dir.exists() or not target_dir.is_dir():
+        return []
+    found: List[str] = []
+    for path in sorted(target_dir.rglob("*"), key=lambda p: str(p).lower()):
+        if any(part in _IGNORED_DIRS or part.startswith(".") for part in path.relative_to(target_dir).parts):
+            continue
+        if path.is_file():
+            found.append(str(path.relative_to(target_dir)))
+            if len(found) >= limit:
+                break
+    return found
+
+
+def sanitize_folder_name(name: str) -> str:
+    """Normalizes an uploaded folder name into a safe workspace directory name."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "-", (name or "").strip()).strip(".-")
+    if not cleaned or ".." in cleaned:
+        return "uploaded-project"
+    return cleaned[:80]
+
+
+def save_uploaded_workspace(folder_name: str, files: List[tuple[str, bytes]]) -> Dict[str, Any]:
+    """Saves uploaded folder files into an isolated workspace under WORKSPACES_ROOT."""
+    safe_dir_name = sanitize_folder_name(folder_name)
+    target_dir = resolve_safe_workspace(safe_dir_name)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    saved_count = 0
+    for rel_path, raw_bytes in files:
+        cleaned_rel = (rel_path or "").replace("\\", "/").lstrip("/")
+        if not cleaned_rel or ".." in Path(cleaned_rel).parts:
+            continue
+        if any(part in _IGNORED_DIRS for part in Path(cleaned_rel).parts):
+            continue
+        dest = (target_dir / cleaned_rel).resolve()
+        if not dest.is_relative_to(target_dir):
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(raw_bytes)
+        saved_count += 1
+
+    return {
+        "success": True,
+        "action": "uploaded",
+        "repo_name": safe_dir_name,
+        "workspace_name": safe_dir_name,
+        "workspace_path": str(target_dir),
+        "branch": "local",
+        "uploaded_count": saved_count,
+        "files": list_workspace_files(target_dir),
+    }
+
+
+def read_workspace_file(workspace_name: str, rel_path: str) -> str:
+    """Reads a UTF-8 text file from an isolated workspace."""
+    target_dir = resolve_safe_workspace(workspace_name)
+    dest = (target_dir / rel_path.lstrip("/")).resolve()
+    if not dest.is_relative_to(target_dir) or not dest.is_file():
+        raise FileNotFoundError("File not found in workspace.")
+    return dest.read_text(encoding="utf-8", errors="replace")
+
+
+def write_workspace_file(workspace_name: str, rel_path: str, content: str) -> int:
+    """Writes UTF-8 text content to a file inside an isolated workspace."""
+    target_dir = resolve_safe_workspace(workspace_name)
+    dest = (target_dir / rel_path.lstrip("/")).resolve()
+    if not dest.is_relative_to(target_dir):
+        raise ValueError("Path escapes workspace directory.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(content, encoding="utf-8")
+    return len(content.encode("utf-8"))

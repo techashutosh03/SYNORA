@@ -93,6 +93,54 @@ class ModelRegistry:
                 provider="apinex"
             ),
             ModelProfile(
+                id="free/muse-spark-1.3",
+                name="Muse Spark 1.3 (Apinex)",
+                family="Muse",
+                parameters="Spark 1.3",
+                specialties=["reasoning", "coding", "synthesis", "general", "conversational"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/gemini-4-hydrogen",
+                name="Gemini 4 Hydrogen (Apinex)",
+                family="Gemini",
+                parameters="4 Hydrogen",
+                specialties=["reasoning", "coding", "fast-reasoning", "general"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/gemini-3.8-flash",
+                name="Gemini 3.8 Flash (Apinex)",
+                family="Gemini",
+                parameters="3.8 Flash",
+                specialties=["fast-reasoning", "coding", "general", "conversational"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
+                id="free/qwen-3.8-max",
+                name="Qwen 3.8 MAX (Apinex)",
+                family="Qwen",
+                parameters="3.8 MAX",
+                specialties=["coding", "reasoning", "architecture", "synthesis"],
+                recommended_role="specialist",
+                context_window=128000,
+                is_installed=True,
+                tier=0,
+                provider="apinex"
+            ),
+            ModelProfile(
                 id="claude-3-7-sonnet",
                 name="Claude 3.7 Sonnet (OmniRoute)",
                 family="Anthropic",

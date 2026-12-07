@@ -354,12 +354,16 @@ export default function ChatInput({
                       <option value="cfp/nvidia/nemotron-3-120b-a12b">Nemotron 3 120B</option>
                       <option value="cfp/google/gemma-4-26b-a4b-it">Gemma 4 26B</option>
                     </optgroup>
-                    <optgroup label="Apinex Cloud (Needs $7 Top-Up)">
+                    <optgroup label="Apinex Cloud">
+                      <option value="free/muse-spark-1.3">Muse Spark 1.3</option>
+                      <option value="free/gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                      <option value="free/gemini-3.8-flash">Gemini 3.8 Flash</option>
+                      <option value="free/qwen-3.8-max">Qwen 3.8 MAX</option>
+                      <option value="free/deepseek-v4-pro-0813">DeepSeek V4 Pro</option>
                       <option value="free/glm-5.3">GLM 5.3</option>
                       <option value="free/glm-5.3-flash">GLM-5.3 Flash</option>
                       <option value="free/deepseek-v4.1-flash">DeepSeek V4.1 Flash 1017</option>
                       <option value="free/deepseek-v4-flash-0731">DeepSeek V4 Flash</option>
-                      <option value="free/deepseek-v4-pro-0813">DeepSeek V4 Pro</option>
                     </optgroup>
                     <optgroup label="Local Ollama">
                       <option value="qwen2.5-coder:7b">Qwen 2.5 Coder 7B</option>

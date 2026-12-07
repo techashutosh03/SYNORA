@@ -81,6 +81,32 @@ export async function fetchConversationTurns(sessionId, limit = 50) {
   return await res.json();
 }
 
+export async function renameConversation(sessionId, title) {
+  const res = await fetch(`${API_BASE}/api/conversations/${sessionId}/title`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) throw new Error(`Rename conversation failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function deleteConversation(sessionId) {
+  const res = await fetch(`${API_BASE}/api/conversations/${sessionId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(`Delete conversation failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function clearAllConversations() {
+  const res = await fetch(`${API_BASE}/api/conversations`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(`Clear conversations failed: ${res.statusText}`);
+  return await res.json();
+}
+
 export async function fetchMetrics() {
   try {
     const res = await fetch(`${API_BASE}/api/metrics`);
@@ -493,6 +519,51 @@ export async function selectCliWorkspace(workspaceName) {
   return await res.json();
 }
 
+export async function uploadCliWorkspace(folderName, fileEntries) {
+  const form = new FormData();
+  form.append("folder_name", folderName);
+  for (const entry of fileEntries) {
+    form.append("paths", entry.relativePath);
+    form.append("files", entry.file);
+  }
+  const res = await fetch(`${API_BASE}/api/cli/workspaces/upload`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Failed to upload project folder");
+  }
+  return await res.json();
+}
+
+export async function readCliWorkspaceFile(workspaceName, filePath) {
+  const res = await fetch(
+    `${API_BASE}/api/cli/workspaces/${encodeURIComponent(workspaceName)}/file?path=${encodeURIComponent(filePath)}`
+  );
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Failed to read file");
+  }
+  return await res.json();
+}
+
+export async function writeCliWorkspaceFile(workspaceName, filePath, content) {
+  const res = await fetch(
+    `${API_BASE}/api/cli/workspaces/${encodeURIComponent(workspaceName)}/file`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: filePath, content }),
+    }
+  );
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || errData.message || "Failed to save file");
+  }
+  return await res.json();
+}
+
 function authHeaders(token) {
   return token
     ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
@@ -612,4 +683,28 @@ export async function trackError(source, message, stack = "", token = null) {
 export async function triggerDatabaseBackup() {
   const res = await fetch(`${API_BASE}/api/system/backup`, { method: "POST" });
   return handleJsonRes(res, "Backup failed");
+}
+
+export async function fetchSellbirdStatus() {
+  const res = await fetch(`${API_BASE}/api/sellbird/status`);
+  return handleJsonRes(res, "Failed to fetch Sellbird status");
+}
+
+export async function startSellbird() {
+  const res = await fetch(`${API_BASE}/api/sellbird/start`, { method: "POST" });
+  return handleJsonRes(res, "Failed to start Sellbird");
+}
+
+export async function stopSellbird() {
+  const res = await fetch(`${API_BASE}/api/sellbird/stop`, { method: "POST" });
+  return handleJsonRes(res, "Failed to stop Sellbird");
+}
+
+export async function draftSellbirdOutreach({ company, offer, model }) {
+  const res = await fetch(`${API_BASE}/api/sellbird/draft`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ company, offer, model }),
+  });
+  return handleJsonRes(res, "Failed to draft outreach");
 }
