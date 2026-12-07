@@ -685,26 +685,35 @@ export async function triggerDatabaseBackup() {
   return handleJsonRes(res, "Backup failed");
 }
 
-export async function fetchSellbirdStatus() {
-  const res = await fetch(`${API_BASE}/api/sellbird/status`);
-  return handleJsonRes(res, "Failed to fetch Sellbird status");
+export async function fetchApiKeyStatus() {
+  const res = await fetch(`${API_BASE}/api/settings/keys`);
+  return handleJsonRes(res, "Failed to fetch API key status");
 }
 
-export async function startSellbird() {
-  const res = await fetch(`${API_BASE}/api/sellbird/start`, { method: "POST" });
-  return handleJsonRes(res, "Failed to start Sellbird");
-}
-
-export async function stopSellbird() {
-  const res = await fetch(`${API_BASE}/api/sellbird/stop`, { method: "POST" });
-  return handleJsonRes(res, "Failed to stop Sellbird");
-}
-
-export async function draftSellbirdOutreach({ company, offer, model }) {
-  const res = await fetch(`${API_BASE}/api/sellbird/draft`, {
+export async function saveApiKeys(keys) {
+  const res = await fetch(`${API_BASE}/api/settings/keys`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ company, offer, model }),
+    body: JSON.stringify({ keys }),
   });
-  return handleJsonRes(res, "Failed to draft outreach");
+  return handleJsonRes(res, "Failed to save API keys");
+}
+
+export async function fetchCustomModels() {
+  try {
+    const res = await fetch(`${API_BASE}/api/settings/custom-models`);
+    if (!res.ok) return { models: [] };
+    return await res.json();
+  } catch {
+    return { models: [] };
+  }
+}
+
+export async function addCustomModel({ model_id, display_name, base_url, api_key }) {
+  const res = await fetch(`${API_BASE}/api/settings/custom-models`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model_id, display_name, base_url, api_key }),
+  });
+  return handleJsonRes(res, "Failed to add custom API model");
 }

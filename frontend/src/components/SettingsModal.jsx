@@ -16,6 +16,11 @@ import {
   Trash2,
   Database,
   Loader2,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Lock,
+  Plus,
 } from "lucide-react";
 import {
   fetchModels,
@@ -23,7 +28,38 @@ import {
   updateSettings,
   triggerDatabaseBackup,
   authDeleteAccount,
+  fetchApiKeyStatus,
+  saveApiKeys,
+  fetchCustomModels,
+  addCustomModel,
 } from "../services/api";
+
+const API_KEY_FIELDS = [
+  {
+    key: "OMNIROUTE_API_KEY",
+    label: "OmniRoute Gateway Key",
+    placeholder: "sk-... (optional for local)",
+  },
+  { key: "APINEX_API_KEY", label: "Apinex Default Key", placeholder: "sk-apx..." },
+  { key: "APINEX_KEY_MUSE_SPARK_1_3", label: "Muse Spark 1.3 (Apinex)", placeholder: "sk-apx..." },
+  {
+    key: "APINEX_KEY_GEMINI_4_HYDROGEN",
+    label: "Gemini 4 Hydrogen (Apinex)",
+    placeholder: "sk-apx...",
+  },
+  {
+    key: "APINEX_KEY_GEMINI_3_8_FLASH",
+    label: "Gemini 3.8 Flash (Apinex)",
+    placeholder: "sk-apx...",
+  },
+  { key: "APINEX_KEY_QWEN_3_8_MAX", label: "Qwen 3.8 MAX (Apinex)", placeholder: "sk-apx..." },
+  {
+    key: "APINEX_KEY_DEEPSEEK_V4_PRO",
+    label: "DeepSeek V4 Pro (Apinex)",
+    placeholder: "sk-apx...",
+  },
+  { key: "APINEX_KEY_GLM_5_3", label: "GLM 5.3 (Apinex)", placeholder: "sk-apx..." },
+];
 
 export default function SettingsModal({
   isOpen,
@@ -47,6 +83,18 @@ export default function SettingsModal({
   const [isSimulated, setIsSimulated] = useState(settings?.allow_simulation || false);
   const [saving, setSaving] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [keyStatus, setKeyStatus] = useState({});
+  const [keyDrafts, setKeyDrafts] = useState({});
+  const [visibleKeys, setVisibleKeys] = useState({});
+  const [savingKeys, setSavingKeys] = useState(false);
+
+  const [customModels, setCustomModels] = useState([]);
+  const [newApiName, setNewApiName] = useState("");
+  const [newApiModelId, setNewApiModelId] = useState("");
+  const [newApiBaseUrl, setNewApiBaseUrl] = useState("");
+  const [newApiKey, setNewApiKey] = useState("");
+  const [showNewApiKey, setShowNewApiKey] = useState(false);
+  const [addingCustomApi, setAddingCustomApi] = useState(false);
 
   useEffect(() => {
     setIsSimulated(settings?.allow_simulation || false);
@@ -55,6 +103,16 @@ export default function SettingsModal({
   useEffect(() => {
     if (isOpen) {
       loadModelCatalog();
+      fetchApiKeyStatus()
+        .then((res) => {
+          if (res?.keys) setKeyStatus(res.keys);
+        })
+        .catch(() => {});
+      fetchCustomModels()
+        .then((res) => {
+          if (Array.isArray(res?.models)) setCustomModels(res.models);
+        })
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -81,9 +139,72 @@ export default function SettingsModal({
     );
   };
 
+  const handleSaveApiKeys = async () => {
+    const nonEmpty = Object.fromEntries(
+      Object.entries(keyDrafts).filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+    );
+    if (Object.keys(nonEmpty).length === 0) return;
+    setSavingKeys(true);
+    try {
+      await saveApiKeys(nonEmpty);
+      const refreshed = await fetchApiKeyStatus().catch(() => null);
+      if (refreshed?.keys) setKeyStatus(refreshed.keys);
+      setKeyDrafts({});
+      await loadModelCatalog();
+      window.dispatchEvent(new CustomEvent("synora:models-updated"));
+      onSettingsUpdated?.();
+      onNotify?.("success", "API keys saved and activated.");
+    } catch (err) {
+      onNotify?.("error", err.message || "Failed to save API keys");
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
+  const handleAddCustomApi = async () => {
+    if (
+      !newApiName.trim() ||
+      !newApiModelId.trim() ||
+      !newApiBaseUrl.trim() ||
+      !newApiKey.trim() ||
+      addingCustomApi
+    )
+      return;
+    setAddingCustomApi(true);
+    try {
+      await addCustomModel({
+        display_name: newApiName.trim(),
+        model_id: newApiModelId.trim(),
+        base_url: newApiBaseUrl.trim(),
+        api_key: newApiKey.trim(),
+      });
+      const updatedList = await fetchCustomModels().catch(() => null);
+      if (Array.isArray(updatedList?.models)) setCustomModels(updatedList.models);
+      setNewApiName("");
+      setNewApiModelId("");
+      setNewApiBaseUrl("");
+      setNewApiKey("");
+      await loadModelCatalog();
+      window.dispatchEvent(new CustomEvent("synora:models-updated"));
+      onSettingsUpdated?.();
+      onNotify?.("success", "New API added to Chatbox model selector.");
+    } catch (err) {
+      onNotify?.("error", err.message || "Failed to add custom API");
+    } finally {
+      setAddingCustomApi(false);
+    }
+  };
+
   const handleSaveSettings = async () => {
     setSaving(true);
     try {
+      const nonEmptyKeys = Object.fromEntries(
+        Object.entries(keyDrafts).filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+      );
+      if (Object.keys(nonEmptyKeys).length > 0) {
+        await saveApiKeys(nonEmptyKeys);
+        setKeyDrafts({});
+      }
       await updateSettings({ allow_simulation: isSimulated });
       await selectActiveModels(selectedModelIds);
       onSettingsUpdated?.();
@@ -118,53 +239,55 @@ export default function SettingsModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-2xl bg-[#0B0F19] border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-2xl bg-[#0C0907] border border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-[#14100C]">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-[#D4963A]/15 border border-[#D4963A]/35 text-[#D4963A]">
               <Settings className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white tracking-wide">SYNORA AI Settings</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className="text-base font-semibold text-[#F4EDE4] tracking-wide">
+                SYNORA AI Settings
+              </h2>
+              <p className="text-xs text-[#857969]">
                 Manage Models, M2 Memory Guardrails & Inference
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[#857969] hover:text-[#F4EDE4] hover:bg-white/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-slate-300">
+        <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-[#BFB3A2]">
           {/* Simulation Toggle Section */}
-          <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="space-y-0.5">
-                <div className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-amber-400" />
-                  Simulation & Rapid UI Development Mode
+          <div className="p-4 rounded-xl bg-[#14100C] border border-white/10 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-sm font-semibold text-[#F4EDE4] flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-[#D4963A]" />
+                  <span>Simulation & Rapid UI Development Mode</span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className="text-xs text-[#857969] leading-relaxed">
                   Generates realistic multi-model orchestration responses locally without waiting
                   for large model downloads.
                 </p>
               </div>
 
-              <label className="relative inline-flex items-center cursor-pointer">
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={isSimulated}
                   onChange={(e) => setIsSimulated(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                <div className="w-11 h-6 bg-[#1C1610] border border-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-[#070605] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#F4EDE4] after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#D4963A]"></div>
               </label>
             </div>
           </div>
@@ -173,16 +296,16 @@ export default function SettingsModal({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-cyan-400" />
-                  Active Model Pool ({selectedModelIds.length} active)
+                <h3 className="text-sm font-semibold text-[#F4EDE4] flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[#D4963A]" />
+                  <span>Active Model Pool ({selectedModelIds.length} active)</span>
                 </h3>
-                <p className="text-slate-400 text-xs">
+                <p className="text-[#857969] text-xs">
                   Select which models participate in SYNORA's dynamic router.
                 </p>
               </div>
 
-              <div className="text-xs font-mono text-purple-400">{models.length} Cataloged</div>
+              <div className="text-xs font-mono text-[#F3C87B]">{models.length} Cataloged</div>
             </div>
 
             {/* Filter Chips */}
@@ -193,8 +316,8 @@ export default function SettingsModal({
                   onClick={() => setActiveCategory(cat)}
                   className={`px-3 py-1 rounded-lg text-xs capitalize transition-colors ${
                     activeCategory === cat
-                      ? "bg-purple-600 text-white font-medium shadow-sm"
-                      : "bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                      ? "bg-[#D4963A] text-[#070605] font-semibold"
+                      : "bg-[#14100C] border border-white/10 text-[#BFB3A2] hover:text-[#F4EDE4]"
                   }`}
                 >
                   {cat}
@@ -204,39 +327,45 @@ export default function SettingsModal({
 
             {/* Search Box */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#857969]" />
               <input
                 type="text"
                 placeholder="Search models by name or id..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-purple-500"
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#14100C] border border-white/10 text-xs text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
               />
             </div>
 
             {/* Models Grid */}
             <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
               {loadingModels ? (
-                <div className="py-8 text-center text-slate-500">Loading catalog...</div>
+                <div className="py-8 text-center text-[#857969]">Loading catalog...</div>
               ) : (
                 filteredModels.map((m) => {
                   const isChecked = selectedModelIds.includes(m.id);
+                  const providerLabel =
+                    m.provider === "apinex"
+                      ? "Apinex Cloud"
+                      : m.provider === "omniroute"
+                        ? "OmniRoute"
+                        : "Ollama";
                   return (
                     <div
                       key={m.id}
                       onClick={() => handleToggleModel(m.id)}
                       className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
                         isChecked
-                          ? "bg-purple-950/20 border-purple-500/40 text-white"
-                          : "bg-slate-900/50 border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                          ? "bg-[#1C1610] border-[#D4963A]/40 text-[#F4EDE4]"
+                          : "bg-[#14100C]/70 border-white/10 text-[#BFB3A2] hover:bg-[#14100C] hover:text-[#F4EDE4]"
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <div
                           className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                             isChecked
-                              ? "bg-purple-600 border-purple-500 text-white"
-                              : "border-slate-700 bg-slate-800"
+                              ? "bg-[#D4963A] border-[#D4963A] text-[#070605]"
+                              : "border-white/20 bg-[#0C0907]"
                           }`}
                         >
                           {isChecked && <Check className="w-3 h-3" />}
@@ -244,21 +373,21 @@ export default function SettingsModal({
                         <div>
                           <div className="font-semibold text-xs flex items-center gap-1.5">
                             {m.name}
-                            <span className="font-mono text-[10px] text-purple-400">
+                            <span className="font-mono text-[10px] text-[#F3C87B]">
                               ({m.parameter_size || m.parameters || "Cloud"})
                             </span>
                           </div>
-                          <div className="text-[10px] text-slate-500 font-mono">
+                          <div className="text-[10px] text-[#857969] font-mono">
                             {m.id} •{" "}
                             <span className="capitalize">
                               {m.specialty || (m.specialties && m.specialties[0]) || "general"}
                             </span>
-                            {m.provider === "omniroute" ? " • ⚡ OmniRoute" : " • 🦙 Ollama"}
+                            {` • ${providerLabel}`}
                           </div>
                         </div>
                       </div>
 
-                      <span className="px-2 py-0.5 rounded text-[10px] uppercase font-mono bg-slate-800 border border-slate-700/60 text-slate-300">
+                      <span className="px-2 py-0.5 rounded text-[10px] uppercase font-mono bg-[#0C0907] border border-white/10 text-[#BFB3A2]">
                         {m.recommended_role}
                       </span>
                     </div>
@@ -268,26 +397,236 @@ export default function SettingsModal({
             </div>
           </div>
 
+          {/* API Keys (Bring Your Own Key) */}
+          <div className="p-4 rounded-xl bg-[#14100C] border border-white/10 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[#F4EDE4] flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#D4963A]" />
+                  <span>API Keys (Bring Your Own Key)</span>
+                </h3>
+                <p className="text-xs text-[#857969]">
+                  Active keys are locked and hidden—everyone can use them, no one can view or change
+                  them. Add a key to any open slot below to share it.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveApiKeys}
+                disabled={
+                  savingKeys ||
+                  !Object.values(keyDrafts).some(
+                    (v) => typeof v === "string" && v.trim().length > 0
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg bg-[#D4963A] hover:bg-[#E5A94C] disabled:opacity-40 text-[#070605] font-semibold text-xs flex items-center gap-1.5 transition-colors"
+              >
+                {savingKeys && <Loader2 className="w-3 h-3 animate-spin" />}
+                <span>{savingKeys ? "Saving..." : "Save API Keys"}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {API_KEY_FIELDS.map((field) => {
+                const st = keyStatus[field.key];
+                const isLocked = Boolean(st?.configured);
+                const isVisible = Boolean(visibleKeys[field.key]);
+                return (
+                  <div key={field.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-medium text-[#BFB3A2] truncate">
+                        {field.label}
+                      </label>
+                      {isLocked && (
+                        <span className="flex items-center gap-1 text-[10px] font-medium text-[#90CFA3] shrink-0">
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Active</span>
+                        </span>
+                      )}
+                    </div>
+                    {isLocked ? (
+                      <div className="w-full px-2.5 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs text-[#857969] flex items-center justify-between select-none">
+                        <span>Connected &amp; Protected</span>
+                        <Lock className="w-3.5 h-3.5 text-[#D4963A]" />
+                      </div>
+                    ) : (
+                      <div className="relative">
+                        <input
+                          type={isVisible ? "text" : "password"}
+                          value={keyDrafts[field.key] || ""}
+                          onChange={(e) =>
+                            setKeyDrafts((prev) => ({ ...prev, [field.key]: e.target.value }))
+                          }
+                          placeholder={field.placeholder}
+                          className="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs font-mono text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleKeys((prev) => ({ ...prev, [field.key]: !prev[field.key] }))
+                          }
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#857969] hover:text-[#F4EDE4]"
+                          title={isVisible ? "Hide key" : "Show key"}
+                        >
+                          {isVisible ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {/* Add New API / Model directly to Chatbox */}
+            <div className="pt-3 mt-3 border-t border-white/10 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#F4EDE4] flex items-center gap-1.5">
+                    <Plus className="w-3.5 h-3.5 text-[#D4963A]" />
+                    <span>Add New API to Chatbox</span>
+                  </div>
+                  <p className="text-[11px] text-[#857969]">
+                    Connect any OpenAI-compatible API model. Once added, it appears in the Chatbox
+                    for everyone while the key stays hidden and locked.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddCustomApi}
+                  disabled={
+                    addingCustomApi ||
+                    !newApiName.trim() ||
+                    !newApiModelId.trim() ||
+                    !newApiBaseUrl.trim() ||
+                    !newApiKey.trim()
+                  }
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-[#D4963A] hover:bg-[#E5A94C] disabled:opacity-40 text-[#070605] font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                >
+                  {addingCustomApi ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                  <span>{addingCustomApi ? "Adding..." : "Add API"}</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: "OpenAI", url: "https://api.openai.com/v1" },
+                  { label: "Groq", url: "https://api.groq.com/openai/v1" },
+                  { label: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+                  { label: "Together", url: "https://api.together.xyz/v1" },
+                  { label: "DeepSeek", url: "https://api.deepseek.com/v1" },
+                  { label: "Apinex", url: "https://api.apinex.bond/v1" },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setNewApiBaseUrl(preset.url)}
+                    className={`px-2 py-0.5 rounded text-[10px] border transition-colors ${
+                      newApiBaseUrl === preset.url
+                        ? "bg-[#D4963A]/20 border-[#D4963A]/50 text-[#F3C87B]"
+                        : "bg-[#0C0907] border-white/10 text-[#857969] hover:text-[#F4EDE4]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={newApiName}
+                  onChange={(e) => setNewApiName(e.target.value)}
+                  placeholder="Display Name (e.g. GPT-4o / Groq Llama)"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
+                />
+                <input
+                  type="text"
+                  value={newApiModelId}
+                  onChange={(e) => setNewApiModelId(e.target.value)}
+                  placeholder="Model ID (e.g. gpt-4o)"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs font-mono text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
+                />
+                <input
+                  type="url"
+                  value={newApiBaseUrl}
+                  onChange={(e) => setNewApiBaseUrl(e.target.value)}
+                  placeholder="Base URL (e.g. https://api.openai.com/v1)"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs font-mono text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
+                />
+                <div className="relative">
+                  <input
+                    type={showNewApiKey ? "text" : "password"}
+                    value={newApiKey}
+                    onChange={(e) => setNewApiKey(e.target.value)}
+                    placeholder="API Key (sk-...)"
+                    className="w-full pl-2.5 pr-8 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 text-xs font-mono text-[#F4EDE4] placeholder-[#857969] focus:outline-none focus:border-[#D4963A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewApiKey((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#857969] hover:text-[#F4EDE4]"
+                    title={showNewApiKey ? "Hide key" : "Show key"}
+                  >
+                    {showNewApiKey ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {customModels.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {customModels.map((cm) => (
+                    <div
+                      key={cm.model_id}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#0C0907] border border-white/10 flex items-center justify-between text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium text-[#F4EDE4]">{cm.display_name}</span>
+                        <span className="ml-2 font-mono text-[10px] text-[#857969]">
+                          {cm.model_id}
+                        </span>
+                      </div>
+                      <span className="flex items-center gap-1 text-[10px] text-[#90CFA3] shrink-0">
+                        <Lock className="w-2.5 h-2.5" />
+                        <span>Active &amp; Protected</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Ollama Terminal Setup Command */}
-          <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+          <div className="p-3.5 rounded-xl bg-[#14100C] border border-white/10 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-300 flex items-center gap-1.5 text-xs">
-                <HardDrive className="w-3.5 h-3.5 text-purple-400" />
-                Starter Trio Download Command
+              <span className="font-semibold text-[#F4EDE4] flex items-center gap-1.5 text-xs">
+                <HardDrive className="w-3.5 h-3.5 text-[#D4963A]" />
+                <span>Starter Trio Download Command</span>
               </span>
               <button
                 onClick={copyDownloadCommand}
-                className="flex items-center gap-1 text-[11px] text-purple-400 hover:text-purple-300"
+                className="flex items-center gap-1 text-[11px] text-[#F3C87B] hover:text-[#E5A94C]"
               >
                 {copiedCmd ? (
-                  <Check className="w-3 h-3 text-emerald-400" />
+                  <Check className="w-3 h-3 text-[#90CFA3]" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
                 <span>{copiedCmd ? "Copied" : "Copy Command"}</span>
               </button>
             </div>
-            <pre className="p-2.5 rounded-lg bg-black/60 border border-slate-800/80 text-[11px] font-mono text-purple-200 overflow-x-auto">
+            <pre className="p-2.5 rounded-lg bg-[#070605] border border-white/10 text-[11px] font-mono text-[#BFB3A2] overflow-x-auto">
               ollama pull qwen2.5-coder:7b && ollama pull deepseek-r1:7b && ollama pull llama3.1:8b
             </pre>
           </div>

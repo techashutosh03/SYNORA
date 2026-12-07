@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, MessageSquare, Search, Cpu, Pencil, Trash2, Check, X } from "lucide-react";
+import { Plus, MessageSquare, Search, Pencil, Trash2, Check, X } from "lucide-react";
 
 export default function Sidebar({
   conversations = [],
@@ -24,9 +24,6 @@ export default function Sidebar({
     const title = conv.title || conv.preview || conv.session_id || conv.user_prompt || "";
     return String(title).toLowerCase().includes(searchTerm.toLowerCase());
   });
-
-  const rssMb =
-    latestMetrics?.latest_rss_mb || latestMetrics?.system_resources?.process_memory_rss_mb || null;
 
   return (
     <aside
@@ -242,17 +239,6 @@ export default function Sidebar({
           })
         )}
       </div>
-
-      {/* Compact Footer */}
-      {rssMb !== null && (
-        <div className="shrink-0 px-3.5 py-2.5 border-t border-white/10 flex items-center justify-between text-[11px] text-[#857969]">
-          <span className="flex items-center gap-1.5">
-            <Cpu className="w-3.5 h-3.5 text-[#D4963A]" />
-            Memory
-          </span>
-          <span className="font-mono text-[#BFB3A2]">{Math.round(rssMb)} MB</span>
-        </div>
-      )}
     </aside>
   );
 }

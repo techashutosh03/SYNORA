@@ -179,7 +179,20 @@ class OmniRouteClient:
         return []
 
     def _target_endpoint_and_headers(self, target_model: str) -> tuple[str, Dict[str, str]]:
-        """Routes Apinex models directly to Apinex using each model's configured API key."""
+        """Routes custom user-added APIs or Apinex models directly using their configured API key."""
+        try:
+            from backend.database.sqlite import get_custom_api_model_secret
+            custom = get_custom_api_model_secret(target_model)
+            if custom and custom.get("api_key"):
+                headers = {
+                    "Content-Type": "application/json",
+                    "User-Agent": "SYNORA-AI-Agent/0.5.0 (Custom-API)",
+                    "Authorization": f"Bearer {custom['api_key']}",
+                }
+                return custom["base_url"].rstrip("/"), headers
+        except Exception:
+            pass
+
         apx_key = settings.get_apinex_key(target_model)
         if apx_key:
             headers = {

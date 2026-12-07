@@ -4,7 +4,6 @@ import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
 import ClawStudio from "./components/ClawStudio";
 import CliWorkspace from "./components/CliWorkspace";
-import SellbirdPanel from "./components/SellbirdPanel";
 import ModelActivityDrawer from "./components/ModelActivityDrawer";
 import SettingsModal from "./components/SettingsModal";
 import AuthModal from "./components/AuthModal";
@@ -636,8 +635,6 @@ export default function App() {
             <ClawStudio health={health} settings={settings} />
           ) : currentView === "cli" ? (
             <CliWorkspace />
-          ) : currentView === "sellbird" ? (
-            <SellbirdPanel onNotify={notify} />
           ) : (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <ChatArea

@@ -14,6 +14,7 @@ import {
   Film,
   File,
 } from "lucide-react";
+import { fetchCustomModels } from "../services/api";
 
 function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return "0 B";
@@ -38,9 +39,23 @@ export default function ChatInput({
   const [attachments, setAttachments] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [customModels, setCustomModels] = useState([]);
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const recognitionRef = useRef(null);
+
+  useEffect(() => {
+    const loadCustom = () => {
+      fetchCustomModels()
+        .then((res) => {
+          if (Array.isArray(res?.models)) setCustomModels(res.models);
+        })
+        .catch(() => {});
+    };
+    loadCustom();
+    window.addEventListener("synora:models-updated", loadCustom);
+    return () => window.removeEventListener("synora:models-updated", loadCustom);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -330,6 +345,15 @@ export default function ChatInput({
                     aria-label="Select Model"
                     title="Select model"
                   >
+                    {customModels.length > 0 && (
+                      <optgroup label="Custom Added APIs">
+                        {customModels.map((cm) => (
+                          <option key={cm.model_id} value={cm.model_id}>
+                            {cm.display_name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                     <optgroup label="OmniRoute Free (Active)">
                       <option value="ddgw/claude-haiku-4-5">Claude 4.5 Haiku</option>
                       <option value="ddgw/gpt-5.4-mini">GPT-5.4 Mini</option>

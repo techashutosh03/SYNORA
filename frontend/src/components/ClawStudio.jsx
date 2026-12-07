@@ -38,6 +38,7 @@ import {
   setClawWorkspace,
   updateClawPermissions,
   executeDirectTool,
+  fetchCustomModels,
 } from "../services/api";
 
 /**
@@ -60,6 +61,20 @@ export default function ClawStudio({ health, settings }) {
   const [memoryFiles, setMemoryFiles] = useState([]);
   const [permissionMode, setPermissionMode] = useState("autonomous");
   const [selectedModel, setSelectedModel] = useState("ddgw/claude-haiku-4-5");
+  const [customModels, setCustomModels] = useState([]);
+
+  useEffect(() => {
+    const loadCustom = () => {
+      fetchCustomModels()
+        .then((res) => {
+          if (Array.isArray(res?.models)) setCustomModels(res.models);
+        })
+        .catch(() => {});
+    };
+    loadCustom();
+    window.addEventListener("synora:models-updated", loadCustom);
+    return () => window.removeEventListener("synora:models-updated", loadCustom);
+  }, []);
 
   const [prompt, setPrompt] = useState("");
   const [isExecuting, setIsExecuting] = useState(false);
@@ -460,6 +475,22 @@ export default function ClawStudio({ health, settings }) {
                   Gemma 4 31B
                 </option>
               </optgroup>
+              {customModels.length > 0 && (
+                <optgroup
+                  label="Custom Added APIs"
+                  className="bg-[#14100C] text-[#D4963A] font-semibold"
+                >
+                  {customModels.map((cm) => (
+                    <option
+                      key={cm.model_id}
+                      value={cm.model_id}
+                      className="bg-[#14100C] text-[#F4EDE4]"
+                    >
+                      {cm.display_name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="Apinex Cloud" className="bg-[#14100C] text-[#D4963A] font-semibold">
                 <option value="free/muse-spark-1.3" className="bg-[#14100C] text-[#F4EDE4]">
                   Muse Spark 1.3

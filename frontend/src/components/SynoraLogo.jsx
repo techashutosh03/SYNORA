@@ -91,9 +91,6 @@ export default function SynoraLogo({ size = "md", showTagline = true, className 
           >
             SYNORA
           </span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-[#D4963A]/15 text-[#E5A94C] border border-[#D4963A]/30">
-            AI
-          </span>
         </div>
         {showTagline && (
           <span

@@ -28,6 +28,10 @@ from backend.database.sqlite import (
     detect_conversation_title,
     delete_session_history,
     clear_all_sessions,
+    save_api_key,
+    get_saved_api_keys,
+    add_custom_api_model,
+    list_custom_api_models,
 )
 from backend.agent import (
     tool_manager,
@@ -43,8 +47,38 @@ from backend.core.security import generate_session_token, verify_session_token
 from backend.core.rate_limit import rate_limiter
 from backend.core.workflow_router import WorkflowType
 
+_ALLOWED_API_KEY_FIELDS = (
+    "OMNIROUTE_API_KEY",
+    "APINEX_API_KEY",
+    "APINEX_KEY_MUSE_SPARK_1_3",
+    "APINEX_KEY_GEMINI_4_HYDROGEN",
+    "APINEX_KEY_GEMINI_3_8_FLASH",
+    "APINEX_KEY_QWEN_3_8_MAX",
+    "APINEX_KEY_DEEPSEEK_V4_PRO",
+    "APINEX_KEY_GLM_5_3",
+    "APINEX_KEY_DEEPSEEK_V4_1_FLASH",
+    "APINEX_KEY_DEEPSEEK_V4_FLASH",
+)
+
+
+def _apply_saved_api_keys() -> None:
+    saved = get_saved_api_keys()
+    for field_name, val in saved.items():
+        if field_name in _ALLOWED_API_KEY_FIELDS and val:
+            setattr(settings, field_name, val)
+
+
+def _mask_secret(val: str) -> str:
+    if not val:
+        return ""
+    if len(val) <= 10:
+        return "*" * len(val)
+    return f"{val[:6]}•••{val[-4:]}"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _apply_saved_api_keys()
     # Start OmniRoute check/boot in the background so FastAPI doesn't block startup
     bg_task: Optional[asyncio.Task] = None
     if settings.OMNIROUTE_ENABLED and settings.OMNIROUTE_AUTO_START:
@@ -274,6 +308,86 @@ def update_settings(req: SettingsUpdateRequest):
             "max_loaded_models": settings.MAX_LOADED_MODELS,
             "keep_alive": settings.OLLAMA_KEEP_ALIVE
         }
+    }
+
+
+class ApiKeysUpdateRequest(BaseModel):
+    keys: Dict[str, str] = Field(default_factory=dict)
+
+
+@app.get("/api/settings/keys")
+def get_api_key_status():
+    """Returns only configured boolean status without exposing any secret characters."""
+    status_map = {}
+    for field_name in _ALLOWED_API_KEY_FIELDS:
+        val = getattr(settings, field_name, "") or ""
+        status_map[field_name] = {
+            "configured": bool(val.strip()),
+        }
+    return {"keys": status_map}
+
+
+@app.post("/api/settings/keys")
+async def update_api_keys(req: ApiKeysUpdateRequest):
+    """Allows adding unconfigured API keys; already-configured keys are locked and immutable."""
+    updated = []
+    locked = []
+    for field_name, raw_val in (req.keys or {}).items():
+        if field_name not in _ALLOWED_API_KEY_FIELDS:
+            continue
+        existing = (getattr(settings, field_name, "") or "").strip()
+        if existing:
+            locked.append(field_name)
+            continue
+        cleaned = (raw_val or "").strip()
+        if cleaned:
+            save_api_key(field_name, cleaned)
+            setattr(settings, field_name, cleaned)
+            updated.append(field_name)
+    if updated:
+        await model_availability.refresh()
+    return {"success": True, "updated": updated, "locked": locked}
+
+
+class CustomApiModelRequest(BaseModel):
+    model_id: str = Field(..., min_length=1, max_length=150)
+    display_name: str = Field(..., min_length=1, max_length=120)
+    base_url: str = Field(..., min_length=8, max_length=300)
+    api_key: str = Field(..., min_length=4, max_length=500)
+
+
+@app.get("/api/settings/custom-models")
+def get_custom_api_models():
+    """Returns all user-added custom API models without exposing their API keys."""
+    return {"models": list_custom_api_models()}
+
+
+@app.post("/api/settings/custom-models")
+async def create_custom_api_model(req: CustomApiModelRequest):
+    """Adds a new custom API model so all users can select it in Chat without seeing or editing the key."""
+    model_id = req.model_id.strip()
+    display_name = req.display_name.strip()
+    base_url = req.base_url.strip().rstrip("/")
+    api_key = req.api_key.strip()
+
+    if not base_url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Base URL must start with http:// or https://")
+
+    added = add_custom_api_model(model_id, display_name, base_url, api_key)
+    if not added:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Model ID '{model_id}' is already connected and protected.",
+        )
+
+    await model_availability.refresh()
+    return {
+        "success": True,
+        "model": {
+            "model_id": model_id,
+            "display_name": display_name,
+            "base_url": base_url,
+        },
     }
 
 @app.get("/api/health")
@@ -1792,46 +1906,4 @@ async def system_backup():
     return {"success": True, "backup_path": path}
 
 
-# -------------------------------------------------------------
-# Sellbird Sidecar & Fast OmniRoute Outreach Drafter
-# -------------------------------------------------------------
 
-class SellbirdDraftRequest(BaseModel):
-    company: str = Field(..., min_length=1, max_length=200)
-    offer: str = Field(..., min_length=1, max_length=500)
-    model: str = Field(default="ddgw/claude-haiku-4-5")
-
-
-@app.get("/api/sellbird/status")
-async def sellbird_status():
-    from backend.core.sellbird_manager import sellbird_manager
-    return sellbird_manager.status()
-
-
-@app.post("/api/sellbird/start")
-async def sellbird_start():
-    from backend.core.sellbird_manager import sellbird_manager
-    return await asyncio.to_thread(sellbird_manager.start)
-
-
-@app.post("/api/sellbird/stop")
-async def sellbird_stop():
-    from backend.core.sellbird_manager import sellbird_manager
-    return await asyncio.to_thread(sellbird_manager.stop)
-
-
-@app.post("/api/sellbird/draft")
-async def sellbird_draft(req: SellbirdDraftRequest):
-    from backend.core.omniroute_client import omniroute_client
-    prompt = (
-        f"Write a short, personalized, human-sounding cold outreach email to '{req.company}' "
-        f"offering: {req.offer}. Include a clear subject line, concise 3-4 sentence body, "
-        f"and a low-friction call to action. No buzzwords."
-    )
-    res = await omniroute_client.chat_completion(
-        model=req.model,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    if res.get("success"):
-        return {"success": True, "draft": res.get("content", ""), "model": res.get("model")}
-    return {"success": False, "error": res.get("error", "Drafting failed")}

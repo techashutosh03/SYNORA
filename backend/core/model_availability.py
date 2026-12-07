@@ -103,6 +103,33 @@ class ModelAvailability:
                 if profile:
                     profile.is_installed = True
 
+        # 1c. User-added Custom API Models (persisted in SQLite)
+        try:
+            from backend.database.sqlite import list_custom_api_models
+            from backend.models.registry import ModelProfile
+            for cm in list_custom_api_models():
+                cid = cm["model_id"]
+                self.omniroute_models.add(cid)
+                self.installed_models.add(cid)
+                self.is_omniroute_online = True
+                if not model_registry.get(cid):
+                    model_registry.register_dynamic(
+                        ModelProfile(
+                            id=cid,
+                            name=cm["display_name"],
+                            family="Custom",
+                            parameters="Custom API",
+                            specialties=["coding", "reasoning", "general", "conversational"],
+                            recommended_role="specialist",
+                            context_window=128000,
+                            is_installed=True,
+                            tier=0,
+                            provider="omniroute",
+                        )
+                    )
+        except Exception:
+            pass
+
         # 2. Probe Ollama Daemon
         try:
             async with httpx.AsyncClient(timeout=1.5) as client:

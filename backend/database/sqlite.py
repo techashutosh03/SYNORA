@@ -63,6 +63,24 @@ def init_db():
     pa_cols = {row[1] for row in cursor.fetchall()}
     if "user_id" not in pa_cols:
         cursor.execute("ALTER TABLE pending_approvals ADD COLUMN user_id TEXT DEFAULT 'default_user'")
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_api_keys (
+            key_name TEXT PRIMARY KEY,
+            key_value TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS custom_api_models (
+            model_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
     if "workspace_root" not in pa_cols:
         cursor.execute("ALTER TABLE pending_approvals ADD COLUMN workspace_root TEXT DEFAULT '.'")
     if "diff_preview" not in pa_cols:
@@ -291,6 +309,119 @@ def clear_all_sessions() -> int:
     conn.commit()
     conn.close()
     return deleted
+
+def save_api_key(key_name: str, key_value: str) -> None:
+    """Persists or clears a user-configured API key in SQLite."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_api_keys (
+            key_name TEXT PRIMARY KEY,
+            key_value TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS custom_api_models (
+            model_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cleaned = (key_value or "").strip()
+    if cleaned:
+        cursor.execute("""
+            INSERT INTO user_api_keys (key_name, key_value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key_name) DO UPDATE SET key_value = excluded.key_value, updated_at = CURRENT_TIMESTAMP
+        """, (key_name, cleaned))
+    else:
+        cursor.execute("DELETE FROM user_api_keys WHERE key_name = ?", (key_name,))
+    conn.commit()
+    conn.close()
+
+def get_saved_api_keys() -> Dict[str, str]:
+    """Returns all user-configured API keys stored in SQLite."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_api_keys (
+            key_name TEXT PRIMARY KEY,
+            key_value TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS custom_api_models (
+            model_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("SELECT key_name, key_value FROM user_api_keys")
+    rows = cursor.fetchall()
+    conn.close()
+    return {row[0]: row[1] for row in rows}
+
+def add_custom_api_model(model_id: str, display_name: str, base_url: str, api_key: str) -> bool:
+    """Adds a new custom API model if its model_id does not already exist (immutable once added)."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS custom_api_models (
+            model_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("SELECT 1 FROM custom_api_models WHERE model_id = ?", (model_id,))
+    if cursor.fetchone():
+        conn.close()
+        return False
+    cursor.execute("""
+        INSERT INTO custom_api_models (model_id, display_name, base_url, api_key)
+        VALUES (?, ?, ?, ?)
+    """, (model_id, display_name, base_url, api_key))
+    conn.commit()
+    conn.close()
+    return True
+
+def list_custom_api_models() -> List[Dict[str, str]]:
+    """Lists user-added custom API models without exposing their API keys."""
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS custom_api_models (
+            model_id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            base_url TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("SELECT model_id, display_name, base_url, created_at FROM custom_api_models ORDER BY created_at DESC")
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+def get_custom_api_model_secret(model_id: str) -> Optional[Dict[str, str]]:
+    """Internal-only lookup for routing a custom API model request."""
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT base_url, api_key FROM custom_api_models WHERE model_id = ?", (model_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else None
 
 def save_chat_record(
     user_prompt: str,

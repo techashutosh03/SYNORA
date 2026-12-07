@@ -21,6 +21,7 @@ import {
   writeCliWorkspaceFile,
   streamAgentTask,
   executeDirectTool,
+  fetchCustomModels,
 } from "../services/api";
 
 const IGNORED_UPLOAD_DIRS = new Set([
@@ -49,6 +50,7 @@ export default function CliWorkspace() {
 
   const [taskPrompt, setTaskPrompt] = useState("");
   const [selectedModel, setSelectedModel] = useState("free/muse-spark-1.3");
+  const [customModels, setCustomModels] = useState([]);
   const [runningTask, setRunningTask] = useState(false);
   const [outputLog, setOutputLog] = useState("");
 
@@ -61,6 +63,16 @@ export default function CliWorkspace() {
         if (Array.isArray(res?.workspaces)) setWorkspaces(res.workspaces);
       })
       .catch(() => {});
+    const loadCustom = () => {
+      fetchCustomModels()
+        .then((res) => {
+          if (Array.isArray(res?.models)) setCustomModels(res.models);
+        })
+        .catch(() => {});
+    };
+    loadCustom();
+    window.addEventListener("synora:models-updated", loadCustom);
+    return () => window.removeEventListener("synora:models-updated", loadCustom);
   }, []);
 
   const handleClone = async (e) => {
@@ -347,6 +359,15 @@ export default function CliWorkspace() {
                       onChange={(e) => setSelectedModel(e.target.value)}
                       className="bg-[#0C0907] border border-white/10 text-[#F4EDE4] text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#D4963A]"
                     >
+                      {customModels.length > 0 && (
+                        <optgroup label="Custom Added APIs">
+                          {customModels.map((cm) => (
+                            <option key={cm.model_id} value={cm.model_id}>
+                              {cm.display_name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                       <optgroup label="Apinex Cloud">
                         <option value="free/muse-spark-1.3">Muse Spark 1.3</option>
                         <option value="free/gemini-4-hydrogen">Gemini 4 Hydrogen</option>
