@@ -6,6 +6,9 @@ from pathlib import Path
 # Launch Claw Code CLI
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root))
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from backend.agent.cli import main
 

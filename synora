@@ -13,6 +13,9 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent
 sys.path.insert(0, str(root))
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 CYAN = "\033[96m"
 GREEN = "\033[92m"
@@ -63,7 +66,8 @@ def resolve_binary(name: str, *fallbacks: str) -> str:
     return fallbacks[-1] if fallbacks else name
 
 OLLAMA_BIN = resolve_binary("ollama", "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama")
-NPM_BIN = resolve_binary("npm", "/usr/local/bin/npm", "/opt/homebrew/bin/npm", "npm")
+NPM_BIN = resolve_binary("npm", "/opt/homebrew/bin/npm", "/usr/local/bin/npm", "npm")
+NPX_BIN = resolve_binary("npx", "/opt/homebrew/bin/npx", "/usr/local/bin/npx", "npx")
 
 def ensure_env():
     env_path = root / ".env"
@@ -73,15 +77,16 @@ def ensure_env():
         print(f"{GREEN}✅ Created .env from .env.example — configure OMNIROUTE_API_KEY if using cloud providers{RESET}")
 
 def ensure_js_deps(require_root: bool = True, require_frontend: bool = True):
+    is_win = sys.platform == "win32"
     if require_root and not (root / "node_modules" / "next").exists():
         print(f"{YELLOW}📦 Root node_modules/next missing — running npm install...{RESET}")
-        subprocess.run([NPM_BIN, "install"], cwd=str(root), check=True)
+        subprocess.run([NPM_BIN, "install"], cwd=str(root), check=True, shell=is_win)
         if not (root / "node_modules" / "next").exists():
             print("❌ Package 'next' is still missing after npm install.", file=sys.stderr)
             sys.exit(1)
     if require_frontend and not (root / "frontend" / "node_modules").exists():
         print(f"{YELLOW}📦 frontend/node_modules missing — running npm install...{RESET}")
-        subprocess.run([NPM_BIN, "--prefix", "frontend", "install"], cwd=str(root), check=True)
+        subprocess.run([NPM_BIN, "--prefix", "frontend", "install"], cwd=str(root), check=True, shell=is_win)
 
 def check_and_bootstrap_models():
     """
@@ -155,17 +160,21 @@ def run_all():
     print(f"  • {BOLD}SYNORA Web UI:{RESET}     http://localhost:5173 (Chat & Claw Studio)")
     print(f"{DIM}Press Ctrl+C to stop all services cleanly.{RESET}\n")
 
+    env = os.environ.copy()
+    env["SYNORA_AUTO_START_OMNIROUTE"] = "false"
+    is_win = sys.platform == "win32"
+    py_exe = f'"{sys.executable}"' if is_win else sys.executable
     cmd = [
-        "npx", "--yes", "concurrently",
+        NPX_BIN, "--yes", "concurrently",
         "-k",
         "-n", "omniroute,backend,frontend",
         "-c", "blue,green,magenta",
         "npm run dev",
-        f"SYNORA_AUTO_START_OMNIROUTE=false {sys.executable} -m uvicorn backend.main:app --port 8000 --reload",
+        f"{py_exe} -m uvicorn backend.main:app --port 8000 --reload",
         "npm --prefix frontend run dev"
     ]
     try:
-        subprocess.run(cmd, cwd=str(root))
+        subprocess.run(cmd, cwd=str(root), env=env, shell=is_win)
     except KeyboardInterrupt:
         print(f"\n{YELLOW}🛑 All services stopped cleanly. Goodbye!{RESET}")
 
@@ -186,13 +195,13 @@ def run_omniroute():
     ensure_env()
     ensure_js_deps(require_root=True, require_frontend=False)
     cmd = [NPM_BIN, "run", "dev"]
-    subprocess.run(cmd, cwd=str(root))
+    subprocess.run(cmd, cwd=str(root), shell=(sys.platform == "win32"))
 
 def run_frontend():
     print(f"{MAGENTA}🎨 Starting SYNORA Web UI on port 5173...{RESET}")
     ensure_js_deps(require_root=False, require_frontend=True)
     cmd = [NPM_BIN, "run", "dev"]
-    subprocess.run(cmd, cwd=str(root / "frontend"))
+    subprocess.run(cmd, cwd=str(root / "frontend"), shell=(sys.platform == "win32"))
 
 def run_claw():
     ensure_env()
